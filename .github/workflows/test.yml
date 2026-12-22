@@ -51,6 +51,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072 -skin 1080x1920
           disable-animations: true
           script: bash ci/launch-check.sh routify
+      - name: Upload the debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: routify-debug-apk
+          path: mobile/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload the screenshot and the log
         if: always()
         uses: actions/upload-artifact@v7
