@@ -60,3 +60,5 @@
 本项目采用 [Apache License 2.0](LICENSE) 开源许可证。
 
 第三方组件及其许可证信息见 [NOTICE](NOTICE)。
+
+<!-- CI verification branch: no application source changes -->
