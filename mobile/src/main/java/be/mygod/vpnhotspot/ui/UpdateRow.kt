@@ -426,7 +426,7 @@ fun UpdateRow() {
                         is UpdateState.Downloading -> {
                             val f = if (st.total > 0) (st.done.toFloat() / st.total).coerceIn(0f, 1f) else 0f
                             LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth())
-                            Text(if (st.total > 0) "Downloading update... ${(f * 100).toInt()}%" else "正在下载更新…")
+                            Text(if (st.total > 0) "正在下载更新… ${(f * 100).toInt()}%" else "正在下载更新…")
                         }
                         is UpdateState.Ready -> if (AppUpdater.canInstall(context)) {
                             Text("已准备好安装")
