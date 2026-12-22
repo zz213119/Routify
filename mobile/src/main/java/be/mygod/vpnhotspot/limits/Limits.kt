@@ -24,15 +24,15 @@ import timber.log.Timber
 import java.util.Calendar
 
 enum class ResetRule(val label: String) {
-    HOURLY("Every hour"),
-    DAILY("Every day"),
-    WEEKLY("Every week"),
-    MONTHLY("Every month"),
+    HOURLY("每小时"),
+    DAILY("每天"),
+    WEEKLY("每周"),
+    MONTHLY("每月"),
 }
 
 enum class OverAction(val label: String) {
-    BLOCK("Block the device"),
-    THROTTLE("Slow to 32 kB/s"),
+    BLOCK("阻止设备"),
+    THROTTLE("降速至 32 kB/s"),
 }
 
 /** Default slow-down speed (kB/s) used when a device override picks "Slow to" without its own value. */
