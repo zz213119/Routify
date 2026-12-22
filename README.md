@@ -62,3 +62,4 @@
 第三方组件及其许可证信息见 [NOTICE](NOTICE)。
 
 <!-- CI verification branch: no application source changes -->
+<!-- Trigger Android build verification -->
