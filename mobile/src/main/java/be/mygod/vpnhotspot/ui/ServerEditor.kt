@@ -65,7 +65,7 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onClose) { Text("Close") }
+                    TextButton(onClick = onClose) { Text("关闭") }
                     Text(
                         "Edit server (${s.protocol})",
                         Modifier.weight(1f),
@@ -83,10 +83,10 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                         if (msg != null) { error = msg; return@Button }
                         val out = s.copy(port = p!!, host = s.host.trim(), hostName = "", id = s.id.trim(), name = s.name.ifBlank { s.host })
                         if (XrayServer.parse(out.toLink()) == null) error = "These values do not make a valid link" else onSave(out)
-                    }) { Text("Save") }
+                    }) { Text("保存") }
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (inUse) Text("This server is connected. Saving applies the changes and reconnects the VPN.", style = MaterialTheme.typography.bodySmall)
+                    if (inUse) Text("此服务器当前已连接。保存更改后将重新连接 VPN。", style = MaterialTheme.typography.bodySmall)
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     SectionHeader("SERVER")
                     field("Remarks", s.name, { s = s.copy(name = it) })
@@ -96,14 +96,14 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     }
                     field("User ID", s.id, { s = s.copy(id = it) })
                     if (s.protocol == "vmess") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pick("Encrypt method", s.vmessCipher, listOf("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"), mod = Modifier.weight(1f)) { s = s.copy(vmessCipher = it) }
+                        Pick("加密方式", s.vmessCipher, listOf("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"), mod = Modifier.weight(1f)) { s = s.copy(vmessCipher = it) }
                         field("Alter ID", s.alterId.toString(), { s = s.copy(alterId = it.filter(Char::isDigit).take(4).toIntOrNull() ?: 0) }, Modifier.weight(1f))
                     }
                     SectionHeader("TRANSPORT")
                     if (s.protocol != "vmess") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pick("Flow", s.flow, listOf("", "xtls-rprx-vision"), mod = Modifier.weight(1f)) { s = s.copy(flow = it) }
-                        Pick("Transfer protocol", s.network, listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp"), mod = Modifier.weight(1f)) { s = s.copy(network = it) }
-                    } else Pick("Transfer protocol", s.network, listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp")) { s = s.copy(network = it) }
+                        Pick("流控", s.flow, listOf("", "xtls-rprx-vision"), mod = Modifier.weight(1f)) { s = s.copy(flow = it) }
+                        Pick("传输协议", s.network, listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp"), mod = Modifier.weight(1f)) { s = s.copy(network = it) }
+                    } else Pick("传输协议", s.network, listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp")) { s = s.copy(network = it) }
                     val hasHost = s.network in listOf("ws", "httpupgrade", "xhttp")
                     if (hasHost || s.network != "tcp") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (hasHost) field("Host", s.wsHost, { s = s.copy(wsHost = it) }, Modifier.weight(1f))
@@ -111,14 +111,14 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     }
                     SectionHeader("SECURITY")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pick("TLS type", s.security, listOf("none", "tls", "reality"), mod = Modifier.weight(1f)) { s = s.copy(security = it) }
+                        Pick("TLS 类型", s.security, listOf("none", "tls", "reality"), mod = Modifier.weight(1f)) { s = s.copy(security = it) }
                         if (s.security != "none") Pick("Fingerprint", s.fingerprint,
                             listOf("", "go", "chrome", "firefox", "safari", "ios", "android", "edge", "random", "randomized"),
                             emptyLabel = "default", mod = Modifier.weight(1f)) { s = s.copy(fingerprint = it) }
                     }
                     if (s.security != "none") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         field("SNI", s.sni, { s = s.copy(sni = it) }, Modifier.weight(1f))
-                        Pick("Alpn", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1"),
+                        Pick("ALPN", s.alpn, listOf("", "h2", "http/1.1", "h2,http/1.1"),
                             emptyLabel = "default", mod = Modifier.weight(1f)) { s = s.copy(alpn = it) }
                     }
                     if (s.security == "reality") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -127,9 +127,9 @@ fun ServerEditor(start: XrayServer, inUse: Boolean, onClose: () -> Unit, onSave:
                     }
                     Row(Modifier.clickable { s = s.copy(mux = !s.mux) }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = s.mux, onCheckedChange = null)
-                        Text("Multiplexing (Mux)")
+                        Text("多路复用（Mux）")
                     }
-                    Text("Leave SNI and Host empty to use the server address. Values you type here are used exactly as written.", style = MaterialTheme.typography.bodySmall)
+                    Text("SNI 和 Host 留空时将使用服务器地址。你在此处输入的值会按原样使用。", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
