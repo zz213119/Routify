@@ -154,10 +154,17 @@ def check(what, value, low, high):
 
 
 def device():
-    """The interface the emulator really sends by: recent images use wlan0, not eth0."""
-    out = shell("ip route get 10.0.2.2 2>/dev/null || ip route get 8.8.8.8")
-    found = re.search(r"\bdev (\S+)", out)
-    return found.group(1) if found else DEV
+    """The interface the emulator really sends by: recent images use wlan0, not eth0. Waits for the network, which
+    comes up some time after the boot is reported complete."""
+    shell("svc wifi enable")
+    for _ in range(90):
+        found = re.search(r"\bdev (\S+)", shell("ip route get 10.0.2.2 2>/dev/null"))
+        if found:
+            return found.group(1)
+        time.sleep(2)
+    log("the emulator's network never came up")
+    log(shell("ip -4 -o addr; ip rule").strip())
+    sys.exit(1)
 
 
 def main():
@@ -174,7 +181,6 @@ def main():
     global DEV
     DEV = device()
     log(f"the emulator sends by {DEV}")
-    log(shell("ip route get 10.0.2.2; ip -4 -o addr; ip rule").strip())
     # The scripts are the app's own output; only the interface name is the emulator's rather than a phone's.
     for name in ("down", "up"):
         script = open(f"out/shaper/{name}.sh").read().replace("'eth0'", f"'{DEV}'")
