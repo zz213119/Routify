@@ -184,7 +184,7 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                 }
                 Text(
                     used?.let { "Used in this period: ${Formatter.formatFileSize(context, it)}" }
-                        ?: "Usage counting starts once a quota is set.",
+                        ?: "设置流量限额后才会开始统计用量。",
                 )
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
@@ -194,11 +194,11 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Reset usage") }
+                ) { Text("重置用量") }
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                DialogDismissButton(onClick = onDismiss) { Text("Cancel") }
+                DialogDismissButton(onClick = onDismiss) { Text("取消") }
                 DialogConfirmButton(onClick = {
                     LimitsStore.setOverride(mac, LimitOverride(
                         down = down.toLongOrNull(),
@@ -234,7 +234,7 @@ fun DefaultLimitsRow() {
         (if (d.quota > 0) "${d.quota} MB, ${d.rule.label.lowercase()}" else "no limit")
     PreferenceRow(
         icon = R.drawable.ic_auto_timer,
-        title = "Default limits for all devices",
+        title = "所有设备的默认限额",
         summary = summary(saved),
         onClick = { editing = true },
     )
@@ -308,11 +308,11 @@ fun DefaultLimitsRow() {
                         NumberField("Slow down to (kB/s)", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
                             centered = true)
                     }
-                    Text("Usage counting starts once a quota is set.")
+                    Text("设置流量限额后才会开始统计用量。")
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    DialogDismissButton(onClick = { editing = false }) { Text("Cancel") }
+                    DialogDismissButton(onClick = { editing = false }) { Text("取消") }
                     DialogConfirmButton(onClick = {
                         val d = Defaults(
                             down = down.toLongOrNull() ?: 0,
