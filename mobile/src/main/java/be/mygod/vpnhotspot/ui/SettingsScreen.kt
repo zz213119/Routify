@@ -160,7 +160,7 @@ row("routify_vpn_log") { VpnLogRow() }
             }
         }
         item(key = "sec_share") {
-            PreferenceGroup(title = "Hotspot sharing") {
+            PreferenceGroup(title = "热点共享") {
 row(R.string.settings_service_masquerade) {
                 ListPreferenceRow(
                     icon = R.drawable.ic_nat,
@@ -243,7 +243,7 @@ row("routify_limits_defaults") { DefaultLimitsRow() }
             }
         }
         item(key = "sec_bg") {
-            PreferenceGroup(title = "Background and startup") {
+            PreferenceGroup(title = "后台与启动") {
 row(R.string.settings_service_wifi_lock) {
                 ListPreferenceRow(
                     icon = R.drawable.ic_wifi_lock,
@@ -275,7 +275,7 @@ row(R.string.settings_service_auto_start) {
                 val ctxAuto = LocalContext.current
                 if (askWrite) AlertDialog(
                     onDismissRequest = { askWrite = false },
-                    title = { androidx.compose.material3.Text("One more permission") },
+                    title = { androidx.compose.material3.Text("还需要一项权限") },
                     text = { androidx.compose.material3.Text("To switch the Wi-Fi hotspot, USB and Bluetooth sharing back on by itself, Android needs you to allow \"Modify system settings\" for Routify. Tap the button, then turn on the switch.") },
                     confirmButton = { androidx.compose.material3.TextButton(onClick = {
                         askWrite = false
@@ -283,8 +283,8 @@ row(R.string.settings_service_auto_start) {
                             ctxAuto.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_WRITE_SETTINGS,
                                 android.net.Uri.parse("package:" + ctxAuto.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (_: Throwable) { }
-                    }) { androidx.compose.material3.Text("Open Android settings") } },
-                    dismissButton = { androidx.compose.material3.TextButton(onClick = { askWrite = false }) { androidx.compose.material3.Text("Not now") } },
+                    }) { androidx.compose.material3.Text("打开 Android 设置") } },
+                    dismissButton = { androidx.compose.material3.TextButton(onClick = { askWrite = false }) { androidx.compose.material3.Text("暂不") } },
                 )
                 SwitchPreferenceRow(
                     icon = R.drawable.ic_power_settings_new,
@@ -318,18 +318,18 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
             }
         }
         item(key = "sec_look") {
-            PreferenceGroup(title = "Appearance") {
+            PreferenceGroup(title = "外观") {
                 row("routify_theme") { ThemeRow() }
             }
         }
         item(key = "sec_about") {
-            PreferenceGroup(title = "About") {
+            PreferenceGroup(title = "关于") {
                 // Same rows, order and wording as his other apps.
                 row("routify_update") { UpdateRow() }
                 row("dev_source") {
                     PreferenceRow(
                         icon = R.drawable.ic_github,
-                        title = "Source code",
+                        title = "源代码",
                         summary = "github.com/ctmhod/Routify",
                         onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify") },
                     )
@@ -337,7 +337,7 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
                 row("dev_issues") {
                     PreferenceRow(
                         icon = R.drawable.ic_pull_request,
-                        title = "Report an issue",
+                        title = "反馈问题",
                         summary = "github.com/ctmhod/Routify/issues",
                         onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify/issues") },
                     )
@@ -345,16 +345,16 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
                 row("dev_telegram") {
                     PreferenceRow(
                         icon = R.drawable.ic_support_agent,
-                        title = "Contact developer",
-                        summary = "@ctmhod on Telegram",
+                        title = "联系开发者",
+                        summary = "Telegram：@ctmhod",
                         onClick = { if (!inspectionMode) context.launchUrl("https://t.me/ctmhod") },
                     )
                 }
                 row("dev_share") {
                     PreferenceRow(
                         icon = R.drawable.ic_share,
-                        title = "Share the app",
-                        summary = "Send the download link",
+                        title = "分享应用",
+                        summary = "发送应用下载链接",
                         onClick = { if (!inspectionMode) shareApp(context) },
                     )
                 }
@@ -362,8 +362,8 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
                     var open by rememberSaveable { mutableStateOf(false) }
                     PreferenceRow(
                         icon = R.drawable.ic_privacy,
-                        title = "Privacy policy",
-                        summary = "What Routify does with your data",
+                        title = "隐私政策",
+                        summary = "了解 Routify 如何处理你的数据",
                         onClick = { open = true },
                     )
                     if (open) PrivacyPolicyDialog { open = false }
@@ -386,7 +386,7 @@ private fun shareApp(context: Context) {
             putExtra(Intent.EXTRA_TEXT,
                 "Routify: turn one phone into a router and share its internet with every device. " + DOWNLOAD_PAGE)
         }
-        context.startActivity(Intent.createChooser(send, "Share the app"))
+        context.startActivity(Intent.createChooser(send, "分享应用"))
     } catch (_: Exception) { }
 }
 
@@ -396,7 +396,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
     val scroll = rememberScrollState()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Privacy policy") },
+        title = { Text("隐私政策") },
         text = {
             Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (line in listOf(
@@ -411,7 +411,7 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
                 )) Text(line, style = MaterialTheme.typography.bodyMedium)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
 }
 
@@ -497,12 +497,12 @@ private fun ThemeRow() {
     val names = listOf("Auto (follow system)", "Light", "Dark")
     PreferenceRow(
         icon = R.drawable.ic_theme,
-        title = "Theme",
+        title = "主题",
         summary = names[mode.coerceIn(0, 2)],
         onClick = { selecting = true },
     )
     if (selecting) PreferenceSelectionSheet(
-        title = "Theme",
+        title = "主题",
         entryCount = names.size,
         selectedIndex = mode.coerceIn(0, 2),
         entryLabel = names::get,
@@ -521,8 +521,8 @@ private fun InsecureRow() {
     var on by rememberSaveable { mutableStateOf(be.mygod.vpnhotspot.xray.XrayController.allowInsecure) }
     PreferenceSwitchRow(
         icon = R.drawable.ic_encrypted,
-        title = "Allow untrusted server certificate",
-        summary = "Off is safer. On: trusts the exact certificate your server shows at Connect, even if it is expired or self-made. Use only for your own server.",
+        title = "允许不受信任的服务器证书",
+        summary = "关闭更安全。开启后：即使服务器证书已过期或为自签名证书，也会信任连接时服务器提供的确切证书。仅用于你自己的服务器。",
         checked = on,
         enabled = true,
         onCheckedChange = { on = it; be.mygod.vpnhotspot.xray.XrayController.allowInsecure = it },
