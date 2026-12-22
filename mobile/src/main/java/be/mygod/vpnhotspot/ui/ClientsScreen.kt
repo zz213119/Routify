@@ -125,7 +125,7 @@ fun ClientsScreen(model: ClientViewModel, snackbarHostState: SnackbarHostState) 
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 if (noRoot) Text(
-                    text = "Connected devices need root. Not available on this phone.",
+                    text = "管理已连接设备需要 Root 权限，此设备暂不支持。",
                     modifier = Modifier.padding(top = 8.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -236,13 +236,13 @@ private fun ClientRow(
     var editingLimits by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val chips = listOf(
-        ClientChipAction(R.drawable.ic_edit, "Name") { editingNickname = true },
+        ClientChipAction(R.drawable.ic_edit, "备注") { editingNickname = true },
         ClientChipAction(
             if (record.blocked) R.drawable.ic_person_check else R.drawable.ic_person_cancel,
-            if (record.blocked) "Unblock" else "Block",
+            if (record.blocked) "解除阻止" else "阻止",
         ) { onToggleBlocked() },
-        ClientChipAction(R.drawable.ic_auto_timer, "Limit") { editingLimits = true },
-        ClientChipAction(R.drawable.ic_query_stats, "Status") {
+        ClientChipAction(R.drawable.ic_auto_timer, "限额") { editingLimits = true },
+        ClientChipAction(R.drawable.ic_query_stats, "状态") {
             scope.launch {
                 try {
                     statsSheet = onQueryStats()
@@ -338,10 +338,10 @@ private data class ClientChipAction(@DrawableRes val icon: Int, val label: Strin
 
 private val previewChips
     get() = listOf(
-        ClientChipAction(R.drawable.ic_edit, "Name") {},
-        ClientChipAction(R.drawable.ic_person_cancel, "Block") {},
-        ClientChipAction(R.drawable.ic_auto_timer, "Limit") {},
-        ClientChipAction(R.drawable.ic_query_stats, "Status") {},
+        ClientChipAction(R.drawable.ic_edit, "备注") {},
+        ClientChipAction(R.drawable.ic_person_cancel, "阻止") {},
+        ClientChipAction(R.drawable.ic_auto_timer, "限额") {},
+        ClientChipAction(R.drawable.ic_query_stats, "状态") {},
     )
 
 private fun formatClientAddress(ip: InetAddress) = ip.hostAddress?.substringBefore('%') ?: ip.toString()
@@ -525,7 +525,7 @@ private fun ClientStatsSheet(mac: String, deviceName: String, initialStats: Clie
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("统计信息", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (stats.timestamp > 0) Text(
-                    "Since " + context.formatTimestampNoSeconds(stats.timestamp),
+                    "统计开始时间：" + context.formatTimestampNoSeconds(stats.timestamp),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -566,9 +566,9 @@ private fun ClientStatsSheet(mac: String, deviceName: String, initialStats: Clie
                     )
                     Text(
                         if (nearly) when (q.action) {
-                            OverAction.THROTTLE -> "Slows to ${q.throttle} kB/s when used up"
-                            OverAction.BLOCK -> "Blocked when used up"
-                        } else "Resets " + q.rule.label.lowercase(),
+                            OverAction.THROTTLE -> "流量用完后降速至 ${q.throttle} kB/s"
+                            OverAction.BLOCK -> "流量用完后阻止联网"
+                        } else "重置时间：" + q.rule.label.lowercase(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -620,7 +620,7 @@ private fun StatsCard(title: String, total: Long, v4: Long, v6: Long, packets: L
             }
             StatsLine("IPv4", Formatter.formatFileSize(context, v4))
             StatsLine("IPv6", Formatter.formatFileSize(context, v6))
-            StatsLine("Packets", format.format(packets))
+            StatsLine("数据包", format.format(packets))
         }
     }
 }
