@@ -523,7 +523,7 @@ private fun ClientStatsSheet(mac: String, deviceName: String, initialStats: Clie
                 .padding(bottom = 24.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Stats", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                Text("统计信息", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 if (stats.timestamp > 0) Text(
                     "Since " + context.formatTimestampNoSeconds(stats.timestamp),
                     style = MaterialTheme.typography.bodyMedium,
@@ -542,7 +542,7 @@ private fun ClientStatsSheet(mac: String, deviceName: String, initialStats: Clie
                 val nearly = pct >= 90
                 val accent = if (nearly) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Data quota", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text("流量限额", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Text(
                         "$pct% used",
                         style = MaterialTheme.typography.bodyMedium,
