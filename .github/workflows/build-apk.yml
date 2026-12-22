@@ -103,6 +103,12 @@ jobs:
           echo "Release APK size: $(du -h "$APK" | cut -f1)"
           ls -lh out/Routify.apk
 
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
       - name: Install and launch release APK on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
