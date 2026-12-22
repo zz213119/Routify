@@ -148,10 +148,10 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField("下载", down, { down = it }, "default", Modifier.weight(1f), centered = true)
-                    NumberField("上传", up, { up = it }, "default", Modifier.weight(1f), centered = true)
+                    NumberField("下载", down, { down = it }, "默认", Modifier.weight(1f), centered = true)
+                    NumberField("上传", up, { up = it }, "默认", Modifier.weight(1f), centered = true)
                 }
-                NumberField("流量限额", quota, { quota = it }, "default", Modifier.fillMaxWidth(), centered = true)
+                NumberField("流量限额", quota, { quota = it }, "默认", Modifier.fillMaxWidth(), centered = true)
                 Text(
                     "重置周期",
                     modifier = Modifier.fillMaxWidth(),
