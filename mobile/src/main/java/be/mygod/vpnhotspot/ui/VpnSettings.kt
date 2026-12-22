@@ -81,9 +81,9 @@ fun VpnModeRow() {
         selectedIndex = keys.indexOf(mode),
         entryLabel = names::get,
         entrySummary = { when (it) {
-            0 -> AnnotatedString("Uses the best way this phone allows: root when the phone is rooted, proxy otherwise.")
-            1 -> AnnotatedString("Hotspot TCP, DNS and UDP go through the server with no settings on the other device. Needs root.")
-            else -> AnnotatedString("Devices on your hotspot set the proxy in their Wi-Fi settings. Only apps that follow the Wi-Fi proxy are covered.")
+            0 -> AnnotatedString("自动选择此设备支持的方式：设备已 Root 时使用 Root 模式，否则使用代理模式。")
+            1 -> AnnotatedString("热点设备的 TCP、DNS 和 UDP 流量都会经过服务器，其他设备无需设置代理。此模式需要 Root 权限。")
+            else -> AnnotatedString("连接到热点的设备需要在 Wi‑Fi 设置中手动配置代理。只有遵循 Wi‑Fi 代理设置的应用才会经过代理。")
         } },
         onDismissRequest = { sel = false },
         onSelect = { XrayController.mode = keys[it]; mode = keys[it] },
@@ -109,9 +109,9 @@ fun VpnCoverageRow() {
         selectedIndex = cur,
         entryLabel = names::get,
         entrySummary = { when (it) {
-            0 -> AnnotatedString("Only this phone or tablet uses the VPN, like a normal VPN app. Nothing is shared. Android asks for permission the first time.")
-            2 -> AnnotatedString("Also puts this phone or tablet on the VPN, like a normal VPN app. Android asks for permission the first time.")
-            else -> AnnotatedString("Only devices on your hotspot use the VPN. This phone or tablet does not use it.")
+            0 -> AnnotatedString("仅此手机或平板使用 VPN，与普通 VPN 应用相同，不会共享给其他设备。首次使用时 Android 会请求授权。")
+            2 -> AnnotatedString("此手机或平板也会像普通 VPN 应用一样使用 VPN。首次使用时 Android 会请求授权。")
+            else -> AnnotatedString("只有连接到热点的设备会使用 VPN，此手机或平板本身不会经过 VPN。")
         } },
         onDismissRequest = { sel = false },
         onSelect = {
@@ -137,7 +137,7 @@ fun VpnFailRow() {
         entryCount = 2,
         selectedIndex = if (block) 1 else 0,
         entryLabel = names::get,
-        entrySummary = { AnnotatedString(if (it == 0) "Other devices keep working, but without the VPN, while the server does not answer." else "Other devices have no internet until the server answers.") },
+        entrySummary = { AnnotatedString(if (it == 0) "服务器无响应时，其他设备仍可正常上网，但不会经过 VPN。" else "服务器恢复响应前，其他设备将无法访问互联网。") },
         onDismissRequest = { sel = false },
         onSelect = { XrayController.blockOnFail = it == 1; block = it == 1 },
     )
