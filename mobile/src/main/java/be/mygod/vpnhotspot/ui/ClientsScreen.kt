@@ -211,7 +211,9 @@ private fun ClientRow(
     LaunchedEffect(client.mac, record) {
         if (record.nickname.isEmpty() && record.macLookupPending) onPendingMacLookup()
     }
-    val title = if (nickname.isNotEmpty()) nickname.text else client.macString
+    // The name the device gave when it asked for an address (needs root and Android 11); the MAC is listed below anyway.
+    val hostname = client.ip.values.firstNotNullOfOrNull { info -> info.hostname?.takeIf { it.isNotBlank() } }
+    val title = if (nickname.isNotEmpty()) nickname.text else hostname ?: client.macString
     val ipv4 = client.ip.keys.filter { it.address.size == 4 }
     val ipv6 = client.ip.keys.filter { it.address.size == 16 }
     val knownStates = client.ip.values.map { it.state }.filter {
@@ -317,7 +319,7 @@ private fun ClientRow(
     if (editingLimits) {
         ClientLimitsDialog(
             mac = client.macString.lowercase(),
-            deviceName = if (nickname.isNotEmpty()) nickname.text else client.macString,
+            deviceName = title,
             onDismiss = { editingLimits = false },
         )
     }
