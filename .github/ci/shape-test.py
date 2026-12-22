@@ -13,6 +13,7 @@ Three things are checked:
 
 Run on the runner with the emulator up (`adb` available); exits non-zero when the shaper does not hold the speed.
 """
+import atexit
 import re
 import socket
 import subprocess
@@ -34,6 +35,11 @@ report = []
 def log(line):
     print(line, flush=True)
     report.append(line)
+
+
+# The report also goes out as an annotation, which can be read without downloading the run's log.
+atexit.register(lambda: print("::notice title=shaper::" + "%0A".join(
+    line.replace("%", "%25").replace("\r", "").replace("\n", "%0A") for line in report), flush=True))
 
 
 def adb(*args, timeout=180):
