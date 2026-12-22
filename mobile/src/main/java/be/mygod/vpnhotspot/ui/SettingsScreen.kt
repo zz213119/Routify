@@ -330,16 +330,16 @@ if (Build.VERSION.SDK_INT >= 30) row(R.string.settings_service_temp_hotspot_use_
                     PreferenceRow(
                         icon = R.drawable.ic_github,
                         title = "源代码",
-                        summary = "github.com/ctmhod/Routify",
-                        onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify") },
+                        summary = "github.com/zz213119/Routify",
+                        onClick = { if (!inspectionMode) context.launchUrl("https://github.com/zz213119/Routify") },
                     )
                 }
                 row("dev_issues") {
                     PreferenceRow(
                         icon = R.drawable.ic_pull_request,
                         title = "反馈问题",
-                        summary = "github.com/ctmhod/Routify/issues",
-                        onClick = { if (!inspectionMode) context.launchUrl("https://github.com/ctmhod/Routify/issues") },
+                        summary = "github.com/zz213119/Routify/issues",
+                        onClick = { if (!inspectionMode) context.launchUrl("https://github.com/zz213119/Routify/issues") },
                     )
                 }
                 row("dev_telegram") {
