@@ -225,6 +225,9 @@ object LimitsEnforcer {
     /** The interfaces the shaper was put on, so a change cleans the ones that are no longer used. */
     private var installedDevs: Set<String> = emptySet()
     private var warnedNoTc = false
+    /** When the shaper was last put back because it had gone missing, so a phone that cannot hold it is not hammered. */
+    private var lastRepair = 0L
+    private const val REPAIR_MS = 30_000L
     private var totals: MutableMap<String, LongArray>? = null
 
     fun updateClients(macs: Collection<String>) {
@@ -371,20 +374,25 @@ object LimitsEnforcer {
      * Dropped packets only make the sender retransmit, which wastes data and stutters; queueing paces them instead.
      *
      * Download is shaped where the packets leave for the client, so the class is picked by destination address on the
-     * interface the client is on. Upload is shaped where the packets leave for the internet, and by then NAT has
-     * already replaced the client's address with the phone's, so each client's upload packets are marked first (mangle
-     * PREROUTING, the same hook the counters use) and the class is picked by that mark.
+     * interface the client is on. Upload is taken at the entrance of that same interface and passed through an IFB
+     * device, where it can be queued by source address.
      *
-     * Nothing is moved to another interface: Xray's interception rules and the daemon's DNS, ACL and NAT rules all
-     * match the client's own interface, and an ifb would make every one of them stop matching.
+     * The entrance is the only place that sees every upload packet: the vendor's tethering offload forwards them from
+     * a tc filter on ingress before netfilter, and Xray ends a client's connection on the phone, so a mark set in
+     * iptables never reaches the outgoing interface in either case. Our filter therefore runs first (pref 1). The IFB
+     * hands each packet back to the interface it came in on, so the interception, DNS, ACL and NAT rules still match.
      */
     private const val TC = "/system/bin/tc"
 
     /** Root qdisc on the interface a client is on: what the client receives. */
     private const val TC_DOWN = "7a01:"
 
-    /** Root qdisc on the interface traffic leaves by: what a client sends. */
+    /** Root qdisc on the IFB device: what the clients send. */
     private const val TC_UP = "7a02:"
+
+    /** Our own IFB device, so nobody else's ifb0 is touched. */
+    private const val TC_IFB = "routify_ifb"
+    private const val IP = "/system/bin/ip"
 
     /** The class everything without a speed of its own goes to, so it keeps the whole line. */
     private const val TC_UNLIMITED = "2"
@@ -392,25 +400,6 @@ object LimitsEnforcer {
     private const val TC_LINE = "1000mbit"
     private const val TC_QUEUE = "fq_codel"
     private const val TC_QUEUE_FALLBACK = "pfifo limit 400"
-
-    /**
-     * Bits of the packet mark that name a client's upload class. Xray marks its own sockets 0x1000000, TPROXY marks
-     * 0x2000000 and the daemon intercepts on 0x10000000, so those three bits stay outside this mask.
-     */
-    private const val TC_MARK_MASK = "0x0fe00000"
-
-    /** One mark per client that has an upload speed, in a stable order. */
-    internal fun uploadMarks(plans: List<Plan>): Map<String, String> {
-        val macs = plans.filter { !it.drop && it.up > 0 }.map { it.mac }.distinct().sorted()
-        // The bits leave 31 marks. Past that a device gets no upload class rather than taking another device's.
-        return macs.take(31).withIndex().associate { (i, mac) -> mac to uploadMark(i) }
-    }
-
-    internal fun uploadMark(index: Int): String {
-        val v = index + 1
-        val bits = ((v and 0x7) shl 21) or (((v shr 3) and 0x3) shl 26)
-        return "0x%08x".format(bits)
-    }
 
     /** The interface wants kbit, the user thinks in kB/s. */
     private fun kbit(kb: Long) = "${kb * 8}kbit"
@@ -421,24 +410,42 @@ object LimitsEnforcer {
     private fun tcClear(dev: String) = "if $TC qdisc show dev ${tcDev(dev)} 2>/dev/null | grep -qE '7a0[12]:'; " +
             "then $TC qdisc del dev ${tcDev(dev)} root 2>/dev/null; fi\n"
 
+    /**
+     * Takes our upload redirect off every interface and only then removes the IFB device: a redirect to a device that
+     * is gone drops everything a client sends. Every interface is looked at, as a restarted app no longer knows where
+     * it put them. Only the filter is removed; the clsact qdisc and the vendor's filters on it stay.
+     */
+    private fun tcUnredirect() = "for d in /sys/class/net/*; do d=\${d##*/}; " +
+            "if $TC filter show dev \"\$d\" ingress pref 1 2>/dev/null | grep -q $TC_IFB; " +
+            "then $TC filter del dev \"\$d\" ingress pref 1; fi; done\n" +
+            "$IP link del $TC_IFB 2>/dev/null\n"
+
     private fun tcQueue(dev: String, cls: String) = "$TC qdisc replace dev ${tcDev(dev)} parent $cls $TC_QUEUE " +
-            "2>/dev/null || $TC qdisc replace dev ${tcDev(dev)} parent $cls $TC_QUEUE_FALLBACK\n"
+            "2>/dev/null || $TC qdisc replace dev ${tcDev(dev)} parent $cls $TC_QUEUE_FALLBACK || fail=1\n"
 
     /** A root HTB with one class that has no speed of its own, so anything not shaped keeps the whole line. */
     private fun tcRoot(dev: String, handle: String) = buildString {
-        append("$TC qdisc replace dev ${tcDev(dev)} root handle $handle htb default $TC_UNLIMITED\n")
+        append("$TC qdisc replace dev ${tcDev(dev)} root handle $handle htb default $TC_UNLIMITED || fail=1\n")
         append("$TC class replace dev ${tcDev(dev)} parent $handle classid ${handle}1 htb " +
-                "rate $TC_LINE ceil $TC_LINE\n")
+                "rate $TC_LINE ceil $TC_LINE || fail=1\n")
         append("$TC class replace dev ${tcDev(dev)} parent ${handle}1 classid $handle$TC_UNLIMITED htb " +
-                "rate $TC_LINE ceil $TC_LINE\n")
+                "rate $TC_LINE ceil $TC_LINE || fail=1\n")
         append(tcQueue(dev, "$handle$TC_UNLIMITED"))
     }
 
     private fun tcClass(dev: String, handle: String, cls: String, kb: Long) = buildString {
         // A small quantum keeps the class letting a packet or so out per round instead of a burst.
         append("$TC class replace dev ${tcDev(dev)} parent ${handle}1 classid $cls htb " +
-                "rate ${kbit(kb)} ceil ${kbit(kb)} quantum 1500\n")
+                "rate ${kbit(kb)} ceil ${kbit(kb)} quantum 1500 || fail=1\n")
         append(tcQueue(dev, cls))
+    }
+
+    /** Sends everything that comes in on a client interface through the IFB device, ahead of every other filter. */
+    private fun tcRedirect(dev: String) = buildString {
+        append("$TC qdisc show dev ${tcDev(dev)} | grep -qE 'clsact|ingress' || " +
+                "$TC qdisc add dev ${tcDev(dev)} clsact || fail=1\n")
+        append("$TC filter add dev ${tcDev(dev)} ingress pref 1 protocol all u32 match u32 0 0 " +
+                "action mirred egress redirect dev $TC_IFB || fail=1\n")
     }
 
     /**
@@ -452,31 +459,55 @@ object LimitsEnforcer {
         val shaped = plans.filter { !it.drop && (it.down > 0 || it.up > 0) }
         val receiving = shaped.filter { it.down > 0 }.groupBy { it.dev }
         val sending = shaped.filter { it.up > 0 }
-        val marks = uploadMarks(plans)
         for (dev in (plans.map { it.dev } + listOfNotNull(upstream) + known).distinct().sorted()) append(tcClear(dev))
+        append(tcUnredirect())
         append(ip6Clear())
         if (blockIpv6) append(ip6Block(plans.map { it.dev }.distinct()))
         if (shaped.isEmpty()) return@buildString
+        // Any command that fails makes the whole script fail, so that it gets logged.
+        append("fail=0\n")
         for ((dev, clients) in receiving) {
             append(tcRoot(dev, TC_DOWN))
             for ((i, p) in clients.withIndex()) {
                 val cls = TC_DOWN + (TC_FIRST_CLASS + i)
                 append(tcClass(dev, TC_DOWN, cls, p.down))
                 append("$TC filter replace dev ${tcDev(dev)} parent $TC_DOWN protocol ip prio 1 " +
-                        "u32 match ip dst ${p.ip}/32 flowid $cls\n")
+                        "u32 match ip dst ${p.ip}/32 flowid $cls || fail=1\n")
             }
         }
-        if (sending.isEmpty() || upstream == null) return@buildString
-        append(tcRoot(upstream, TC_UP))
-        for ((i, p) in sending.withIndex()) {
-            val mark = marks[p.mac] ?: continue
-            val cls = TC_UP + (TC_FIRST_CLASS + i)
-            append(tcClass(upstream, TC_UP, cls, p.up))
-            // u32 matches the mark with its mask on every iproute2 Android has shipped; the fw classifier changed
-            // its syntax between versions and silently matched nothing on the older ones.
-            append("$TC filter replace dev ${tcDev(upstream)} parent $TC_UP protocol ip prio 1 " +
-                    "u32 match mark $mark $TC_MARK_MASK flowid $cls\n")
+        if (sending.isNotEmpty()) {
+            // Nothing is redirected unless the device is up: a redirect to a device that is down drops the traffic.
+            append("if $IP link add $TC_IFB type ifb && $IP link set $TC_IFB txqueuelen 1000 up; then\n")
+            append(tcRoot(TC_IFB, TC_UP))
+            for ((i, p) in sending.withIndex()) {
+                val cls = TC_UP + (TC_FIRST_CLASS + i)
+                append(tcClass(TC_IFB, TC_UP, cls, p.up))
+                append("$TC filter replace dev ${tcDev(TC_IFB)} parent $TC_UP protocol ip prio 1 " +
+                        "u32 match ip src ${p.ip}/32 flowid $cls || fail=1\n")
+            }
+            for (dev in sending.map { it.dev }.distinct()) append(tcRedirect(dev))
+            append("else fail=1; fi\n")
         }
+        append("[ \$fail = 0 ]\n")
+    }
+
+    /** Lists what is installed now: all queues, and which of these interfaces still redirect to the IFB device. */
+    private fun shaperStateScript(devs: Collection<String>) = buildString {
+        append("echo ===\n$TC qdisc show 2>/dev/null\n")
+        for (dev in devs) append("$TC filter show dev ${tcDev(dev)} ingress pref 1 2>/dev/null | " +
+                "grep -q $TC_IFB && echo ${tcDev("redirect $dev")}\n")
+    }
+
+    /**
+     * Whether a queue these plans need is gone. Restarting the hotspot recreates its interface and takes every tc rule
+     * with it while the iptables chains stay, so the chains alone say nothing about the shaper.
+     */
+    internal fun shaperMissing(plans: List<Plan>, state: String): Boolean {
+        val lines = state.lines().map { it.trim() }
+        fun queued(handle: String, dev: String) =
+            lines.any { it.startsWith("qdisc htb $handle ") && it.contains(" dev $dev ") }
+        return plans.any { !it.drop && (it.down > 0 && !queued(TC_DOWN, it.dev) ||
+                it.up > 0 && (!queued(TC_UP, TC_IFB) || "redirect ${it.dev}" !in lines)) }
     }
 
     internal fun buildRebuild(plans: List<Plan>, upstream: String? = null,
@@ -488,11 +519,10 @@ object LimitsEnforcer {
         append("$IPT -I PREROUTING 1 -j routify_lim_in\n")
         append("$IPT -I POSTROUTING 1 -j routify_acct_out\n")
         append("$IPT -I POSTROUTING 1 -j routify_lim_out\n")
-        val marks = uploadMarks(plans)
         for (p in plans) {
             append("$IPT -A routify_acct_in -s ${p.ip} -j RETURN\n")
             append("$IPT -A routify_acct_out -d ${p.ip} -j RETURN\n")
-            append(limitRules(p, marks[p.mac]))
+            append(limitRules(p))
         }
         append(buildShaping(plans, upstream, known, blockIpv6))
     }
@@ -506,8 +536,7 @@ object LimitsEnforcer {
                                     blockIpv6: Boolean = false): String = buildString {
         append("$IPT -F routify_lim_in 2>/dev/null\n")
         append("$IPT -F routify_lim_out 2>/dev/null\n")
-        val marks = uploadMarks(plans)
-        for (p in plans) append(limitRules(p, marks[p.mac]))
+        for (p in plans) append(limitRules(p))
         append(buildShaping(plans, upstream, known, blockIpv6))
     }
 
@@ -515,6 +544,7 @@ object LimitsEnforcer {
     internal fun buildClean(devs: Collection<String>): String = buildString {
         append(CLEAN_SCRIPT)
         for (dev in devs) append(tcClear(dev))
+        append(tcUnredirect())
         append(ip6Clear())
     }
 
@@ -544,15 +574,8 @@ object LimitsEnforcer {
         }
     }
 
-    private fun limitRules(p: Plan, mark: String?): String {
-        if (p.drop) return "$IPT -A routify_lim_in -s ${p.ip} -j DROP\n" +
-                "$IPT -A routify_lim_out -d ${p.ip} -j DROP\n"
-        // The upload class is found by this mark: by the time the packet leaves for the internet, NAT has already
-        // replaced the client's address with the phone's.
-        if (p.up > 0 && mark != null) return "$IPT -A routify_lim_in -s ${p.ip} -j MARK " +
-                "--set-xmark $mark/$TC_MARK_MASK\n"
-        return ""
-    }
+    private fun limitRules(p: Plan) = if (p.drop) "$IPT -A routify_lim_in -s ${p.ip} -j DROP\n" +
+            "$IPT -A routify_lim_out -d ${p.ip} -j DROP\n" else ""
 
     /** ip -> bytes from the lines of `iptables -L -nvx` output; the address is the source (upload chain) or destination column. */
     private fun parseCounters(text: String, source: Boolean, column: Int = 1): Map<String, Long> {
@@ -569,13 +592,15 @@ object LimitsEnforcer {
 
     private suspend fun tick() {
         val macs = (knownMacs + LimitsStore.overrideMacs().map { it.lowercase() }).toSortedSet()
-        val out = RootManager.use { it.execute(RunShellText(READ_SCRIPT)) }.text
+        val script = READ_SCRIPT + shaperStateScript(installedDevs)
+        val out = RootManager.use { it.execute(RunShellText(script)) }.text
         val readAt = System.currentTimeMillis()
         val parts = out.split(Regex("(?m)^===\\s*$"))
         val neigh = parts.getOrElse(0) { "" }
         val inText = parts.getOrElse(1) { "" }
         val outText = parts.getOrElse(2) { "" }
         val routeText = parts.getOrElse(3) { "" }
+        val shaperState = parts.getOrElse(4) { "" }
         val upstreamDev = Regex("\\bdev\\s+(\\S+)").find(routeText)?.groupValues?.get(1)
         // With the screen closed nobody tells us the client list: every neighbour that is not on the internet-facing interface counts.
         val anyClient = knownMacs.isEmpty()
@@ -674,7 +699,7 @@ object LimitsEnforcer {
         // counted since the last read are not thrown away.
         val sig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.mac}|${it.dev}|${it.drop}" }
         val capsSig = plans.sortedBy { it.ip }.joinToString(";") { "${it.ip}|${it.down}|${it.up}" } +
-                "|up:${upstreamDev.orEmpty()}|v6:$enforcing"
+                "|v6:$enforcing"
         val devs = (plans.map { it.dev } + listOfNotNull(upstreamDev)).toSet()
         // A phone without tc cannot queue a speed; say so once instead of leaving the limit silently off.
         if (!warnedNoTc && !java.io.File("/system/bin/tc").exists()) {
@@ -698,7 +723,13 @@ object LimitsEnforcer {
             installedLimitsSig = capsSig
             installedIps = plans.associate { it.ip to it.mac }
             installedDevs = devs
-        } else if (capsSig != installedLimitsSig) {
+        } else {
+            val missing = capsSig == installedLimitsSig && shaperMissing(plans, shaperState) &&
+                    now - lastRepair >= REPAIR_MS
+            if (missing) {
+                lastRepair = now
+                Timber.w("Routify speed limit rules are missing, installing them again: $shaperState")
+            } else if (capsSig == installedLimitsSig) return
             RootManager.use { it.execute(RunShell(buildLimitUpdate(plans, upstreamDev, installedDevs, enforcing))) }
             installedLimitsSig = capsSig
             installedDevs = devs

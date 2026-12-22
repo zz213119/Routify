@@ -21,8 +21,6 @@ import time
 
 DEV = "eth0"
 HOST = "10.0.2.2"          # the emulator's gateway, which is this runner
-GUEST = "10.0.2.15"        # the emulator's own address, replaced with the one it really has
-GUEST_SCRIPT = "10.0.2.15"  # the address the generated upload script was written with
 BLOCK = 65536
 COUNT = 80                 # 5 MiB
 PORT = 9999
@@ -93,9 +91,38 @@ def measure(label):
     return rate
 
 
-def class_stats():
+def measure_incoming(label):
+    """Sends COUNT blocks to the emulator, as a client uploading to the phone does, and times their arrival."""
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("0.0.0.0", PORT))
+    srv.listen(1)
+    srv.settimeout(180)
+    receiver = subprocess.Popen(["adb", "shell", f"nc {HOST} {PORT} </dev/null | wc -c"],
+                                stdout=subprocess.PIPE, text=True)
+    try:
+        conn, _ = srv.accept()
+        start = time.time()
+        conn.settimeout(180)
+        conn.sendall(bytes(COUNT * BLOCK))
+        conn.shutdown(socket.SHUT_WR)
+        out, _ = receiver.communicate(timeout=180)
+    except (socket.timeout, subprocess.TimeoutExpired):
+        receiver.kill()
+        log(f"{label}: nothing arrived")
+        sys.exit(1)
+    elapsed = time.time() - start
+    conn.close()
+    srv.close()
+    received = int(out.strip() or 0)
+    rate = received / 1024.0 / elapsed if elapsed > 0 else 0
+    log(f"{label}: {received / 1048576.0:.2f} MiB in {elapsed:.2f} s = {rate:.0f} kB/s")
+    return rate
+
+
+def class_stats(dev):
     """(classid, dropped) for every class, plus the dropped count of every queue under them."""
-    text = shell(f"/system/bin/tc -s class show dev {DEV}")
+    text = shell(f"/system/bin/tc -s class show dev {dev}")
     classes = {}
     current = None
     for line in text.splitlines():
@@ -107,7 +134,7 @@ def class_stats():
         if dropped and current:
             classes[current] += int(dropped.group(1))
     queues = 0
-    for line in shell(f"/system/bin/tc -s qdisc show dev {DEV}").splitlines():
+    for line in shell(f"/system/bin/tc -s qdisc show dev {dev}").splitlines():
         dropped = re.search(r"\(dropped (\d+)", line)
         if dropped:
             queues += int(dropped.group(1))
@@ -127,12 +154,6 @@ def device():
     return found.group(1) if found else DEV
 
 
-def guest_address(dev):
-    out = shell(f"ip -4 addr show dev {dev}")
-    found = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/", out)
-    return found.group(1) if found else GUEST
-
-
 def main():
     adb("root")
     adb("wait-for-device")
@@ -144,15 +165,12 @@ def main():
         sys.exit(1)
     version = shell("/system/bin/tc -V").strip() or "(no tc)"
     log(f"tc: {version}")
-    global DEV, GUEST
+    global DEV
     DEV = device()
-    GUEST = guest_address(DEV)
-    log(f"the emulator sends by {DEV}, its address is {GUEST}")
+    log(f"the emulator sends by {DEV}")
     # The scripts are the app's own output; only the interface name is the emulator's rather than a phone's.
     for name in ("down", "up"):
         script = open(f"out/shaper/{name}.sh").read().replace("'eth0'", f"'{DEV}'")
-        if name == "up":
-            script = script.replace(GUEST_SCRIPT, GUEST)
         open(f"/tmp/shaper-{name}.sh", "w").write(script)
         push(f"/tmp/shaper-{name}.sh", f"/data/local/tmp/shaper-{name}.sh")
 
@@ -169,24 +187,23 @@ def main():
         log("the download class was not installed")
         sys.exit(1)
     down = measure("download limited to 500 kB/s")
-    down_classes, down_queues = class_stats()
+    down_classes, down_queues = class_stats(DEV)
     log(f"download classes: {down_classes}, queues: {down_queues} dropped")
 
-    # 3. upload: what the client sends, queued where it leaves for the internet. The emulator's own traffic is not
-    # forwarded, so it never passes PREROUTING; the app's mark is applied from OUTPUT here to reach the same class.
+    # 3. upload: what a client sends, taken where it comes in and queued on the IFB device.
     shell(f"/system/bin/tc qdisc del dev {DEV} root 2>/dev/null")
-    shell("iptables -t mangle -F routify_lim_in 2>/dev/null")
-    shell("sh /data/local/tmp/shaper-up.sh")
-    shell(f"iptables -t mangle -A OUTPUT -s {GUEST} -j MARK --set-xmark 0x00200000/0x0fe00000")
-    classes = shell(f"/system/bin/tc class show dev {DEV}")
+    incoming = measure_incoming("incoming, no shaper")
+    log(shell("sh /data/local/tmp/shaper-up.sh; echo script exit $?").strip())
+    classes = shell("/system/bin/tc class show dev routify_ifb")
+    log(classes.strip())
+    log(shell(f"/system/bin/tc filter show dev {DEV} ingress").strip())
     if "7a02:16" not in classes:
         log("the upload class was not installed")
         sys.exit(1)
-    up = measure("upload limited to 500 kB/s")
-    up_classes, up_queues = class_stats()
+    up = measure_incoming("upload limited to 500 kB/s")
+    up_classes, up_queues = class_stats("routify_ifb")
     log(f"upload classes: {up_classes}, queues: {up_queues} dropped")
-    shell(f"iptables -t mangle -D OUTPUT -s {GUEST} -j MARK --set-xmark 0x00200000/0x0fe00000")
-    shell(f"/system/bin/tc qdisc del dev {DEV} root 2>/dev/null")
+    shell(f"/system/bin/tc filter del dev {DEV} ingress pref 1; /system/bin/ip link del routify_ifb")
 
     ok = True
     ok &= check("download", down, TOLERANCE_LOW, TOLERANCE_HIGH)
@@ -196,6 +213,8 @@ def main():
     unlimited_ok = baseline > 2.5 * LIMIT and baseline > 2.5 * max(down, up)
     log(f"an unlimited device keeps the line: {'ok' if unlimited_ok else 'WRONG'} ({baseline:.0f} kB/s)")
     ok &= unlimited_ok
+    ok &= incoming > 2.5 * LIMIT
+    log(f"incoming without a limit: {incoming:.0f} kB/s")
     # The class itself must not throw anything away: a limited device retransmitting is what the queueing replaced.
     for name, classes in (("download", down_classes), ("upload", up_classes)):
         dropped = classes.get("7a01:16" if name == "download" else "7a02:16", 0)

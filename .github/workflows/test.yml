@@ -37,6 +37,8 @@ jobs:
         run: cargo install cargo-ndk --locked
       - name: Build the debug APK
         run: ./gradlew :mobile:assembleDebug --stacktrace
+      - name: Unit tests for the speed limits
+        run: ./gradlew :mobile:testDebugUnitTest --tests "be.mygod.vpnhotspot.limits.*" --stacktrace
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -51,6 +53,19 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072 -skin 1080x1920
           disable-animations: true
           script: bash ci/launch-check.sh routify
+      - name: Collect the shaper scripts
+        run: |
+          mkdir -p out/shaper
+          cp mobile/build/shaper/*.sh out/shaper/
+      - name: The speed a limited device really gets, measured
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_5
+          disable-animations: true
+          script: python3 .github/ci/shape-test.py
       - name: Upload the debug APK
         uses: actions/upload-artifact@v7
         with:

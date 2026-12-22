@@ -18,8 +18,11 @@ class LimitsScriptTest {
         assertTrue(script.contains("classid 7a01:16 htb rate 4096kbit ceil 4096kbit quantum 1500"))
         assertTrue(script.contains("classid 7a02:16 htb rate 2048kbit ceil 2048kbit quantum 1500"))
         assertTrue(script.contains("u32 match ip dst 192.168.49.24/32 flowid 7a01:16"))
-        assertTrue(script.contains("u32 match mark 0x00200000 0x0fe00000 flowid 7a02:16"))
-        assertTrue(script.contains("--set-xmark 0x00200000/0x0fe00000"))
+        assertTrue(script.contains("dev 'routify_ifb' parent 7a02: protocol ip prio 1 " +
+                "u32 match ip src 192.168.49.24/32 flowid 7a02:16"))
+        assertTrue(script.contains("filter add dev 'wlan1' ingress pref 1 protocol all u32 match u32 0 0 " +
+                "action mirred egress redirect dev routify_ifb"))
+        assertFalse("a mark does not survive offload or the tunnel", script.contains("-j MARK"))
         assertFalse("a speed must not throw packets away", script.contains("hashlimit"))
         assertFalse(script.contains("-A routify_lim_in -s 192.168.49.24 -j DROP"))
         assertFalse(script.contains("-A routify_lim_out -d 192.168.49.24 -j DROP"))
@@ -52,7 +55,10 @@ class LimitsScriptTest {
         ), "rmnet_data0")
         assertTrue(script.contains("qdisc replace dev 'rndis0' root handle 7a01: htb default 2"))
         assertTrue(script.contains("qdisc replace dev 'wlan1' root handle 7a01: htb default 2"))
-        assertTrue(script.contains("qdisc replace dev 'rmnet_data0' root handle 7a02: htb default 2"))
+        assertTrue(script.contains("qdisc replace dev 'routify_ifb' root handle 7a02: htb default 2"))
+        assertTrue(script.contains("filter add dev 'rndis0' ingress pref 1"))
+        assertFalse("a client without an upload speed is not redirected",
+            script.contains("filter add dev 'wlan1' ingress"))
         assertTrue(script.contains("match ip dst 192.168.42.2/32 flowid 7a01:16"))
         assertTrue(script.contains("match ip dst 192.168.49.24/32 flowid 7a01:16"))
     }
@@ -95,20 +101,20 @@ class LimitsScriptTest {
         assertTrue(script.contains("-X routify_lim_in"))
         assertTrue(script.contains("qdisc del dev 'wlan1' root"))
         assertTrue(script.contains("qdisc del dev 'rmnet_data0' root"))
+        assertTrue(script.indexOf("filter del dev") < script.indexOf("link del routify_ifb"))
     }
 
     @Test
-    fun uploadMarksStayOutOfTheBitsTheTunnelAndTheDaemonUse() {
-        // Xray marks its own sockets 0x1000000, TPROXY marks 0x2000000 and the daemon intercepts on 0x10000000.
-        // A client's upload mark that touched any of them would send its traffic past the tunnel.
-        val marks = (0 until 31).map { LimitsEnforcer.uploadMark(it) }
-        assertEquals("every client gets its own mark", marks.size, marks.distinct().size)
-        for (mark in marks) {
-            val v = mark.removePrefix("0x").toLong(16)
-            assertEquals("the mark stays inside its mask: $mark", 0L, v and 0x1000000L)
-            assertEquals("the mark stays inside its mask: $mark", 0L, v and 0x2000000L)
-            assertEquals("the mark stays inside its mask: $mark", 0L, v and 0x10000000L)
-            assertEquals("the mark stays inside its mask: $mark", v, v and 0x0fe00000L)
+    fun aShaperThatWentAwayIsNoticed() {
+        val plans = listOf(plan("192.168.49.24", "aa:bb:cc:dd:ee:ff", down = 500, up = 500))
+        val installed = """
+            qdisc htb 7a01: dev wlan1 root refcnt 2 r2q 10 default 0x2
+            qdisc htb 7a02: dev routify_ifb root refcnt 2 r2q 10 default 0x2
+            redirect wlan1
+        """.trimIndent()
+        assertFalse(LimitsEnforcer.shaperMissing(plans, installed))
+        for (line in installed.lines()) {
+            assertTrue(line, LimitsEnforcer.shaperMissing(plans, installed.replace(line, "")))
         }
     }
 
@@ -128,11 +134,12 @@ class LimitsScriptTest {
     @Test
     fun writeTheScriptsTheEmulatorMeasurementApplies() {
         // The CI measurement applies exactly what the app would run on a phone, so the speed it reports is the speed
-        // this generator produces, not a copy of it.
+        // this generator produces, not a copy of it. In the upload script the "client" is the runner: what it sends comes
+        // in on the emulator's interface, just as a hotspot client's upload does.
         val dir = java.io.File("build/shaper").apply { mkdirs() }
         java.io.File(dir, "down.sh").writeText(LimitsEnforcer.buildRebuild(
             listOf(plan("10.0.2.2", "aa:bb:cc:dd:ee:ff", dev = "eth0", down = 500)), null))
         java.io.File(dir, "up.sh").writeText(LimitsEnforcer.buildRebuild(
-            listOf(plan("10.0.2.15", "aa:bb:cc:dd:ee:ff", dev = "eth0", up = 500)), "eth0"))
+            listOf(plan("10.0.2.2", "aa:bb:cc:dd:ee:ff", dev = "eth0", up = 500)), null))
     }
 }
