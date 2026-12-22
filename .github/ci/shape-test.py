@@ -199,30 +199,53 @@ def main():
     # 3. upload: what a client sends, taken where it comes in and queued on the IFB device.
     shell(f"/system/bin/tc qdisc del dev {DEV} root 2>/dev/null")
     incoming = measure_incoming("incoming, no shaper")
+    ifb = shell("/system/bin/ip link add probe_ifb type ifb && /system/bin/ip link del probe_ifb && echo HAS_IFB")
+    has_ifb = "HAS_IFB" in ifb
+    log(f"kernel {shell('uname -r').strip()}, IFB {'available' if has_ifb else 'missing: ' + ifb.strip()}")
+    # A rule bound to the real interface: redirected packets must still match it, as Xray's interception needs.
+    rule = f"PREROUTING -i {DEV} -s {HOST} -p tcp"
     log(shell("sh /data/local/tmp/shaper-up.sh; echo script exit $?").strip())
+    shell(f"iptables -t mangle -I {rule}")
     classes = shell("/system/bin/tc class show dev routify_ifb")
     log(classes.strip())
     log(shell(f"/system/bin/tc filter show dev {DEV} ingress").strip())
-    if "7a02:16" not in classes:
-        log("the upload class was not installed")
-        sys.exit(1)
-    up = measure_incoming("upload limited to 500 kB/s")
-    up_classes, up_queues = class_stats("routify_ifb")
-    log(f"upload classes: {up_classes}, queues: {up_queues} dropped")
+    if has_ifb:
+        if "7a02:16" not in classes:
+            log("the upload class was not installed")
+            sys.exit(1)
+        up = measure_incoming("upload limited to 500 kB/s")
+        up_classes, up_queues = class_stats("routify_ifb")
+        log(f"upload classes: {up_classes}, queues: {up_queues} dropped")
+    else:
+        # Without the IFB driver nothing may be redirected, or the client's upload would be dropped.
+        up = None
+        measure_incoming("upload on a kernel without IFB")
+    counted = 0
+    for line in shell("iptables -t mangle -nvxL PREROUTING").splitlines():
+        fields = line.split()
+        if HOST in fields and DEV in fields:
+            counted += int(fields[1])
+    log(f"bytes iptables saw on {DEV} from the client: {counted}")
+    shell(f"iptables -t mangle -D {rule}")
     shell(f"/system/bin/tc filter del dev {DEV} ingress pref 1; /system/bin/ip link del routify_ifb")
 
     ok = True
     ok &= check("download", down, TOLERANCE_LOW, TOLERANCE_HIGH)
-    ok &= check("upload", up, TOLERANCE_LOW, TOLERANCE_HIGH)
+    if up is None:
+        log("upload: NOT MEASURED, this kernel has no IFB")
+    else:
+        ok &= check("upload", up, TOLERANCE_LOW, TOLERANCE_HIGH)
+    ok &= counted >= COUNT * BLOCK
     # The emulator's own link varies between runs (1.4 to 5 MB/s), so the comparison is against the shaped rate:
     # an unlimited device must get well over what a limited one gets, not some fixed number.
-    unlimited_ok = baseline > 2.5 * LIMIT and baseline > 2.5 * max(down, up)
+    unlimited_ok = baseline > 2.5 * LIMIT and baseline > 2.5 * max(down, up or 0)
     log(f"an unlimited device keeps the line: {'ok' if unlimited_ok else 'WRONG'} ({baseline:.0f} kB/s)")
     ok &= unlimited_ok
     ok &= incoming > 2.5 * LIMIT
     log(f"incoming without a limit: {incoming:.0f} kB/s")
     # The class itself must not throw anything away: a limited device retransmitting is what the queueing replaced.
-    for name, classes in (("download", down_classes), ("upload", up_classes)):
+    measured = [("download", down_classes)] + ([("upload", up_classes)] if up is not None else [])
+    for name, classes in measured:
         dropped = classes.get("7a01:16" if name == "download" else "7a02:16", 0)
         held = dropped == 0
         log(f"the {name} class dropped {dropped} packets: {'ok' if held else 'WRONG'}")
