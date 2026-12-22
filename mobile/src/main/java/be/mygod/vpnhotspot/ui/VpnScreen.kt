@@ -75,12 +75,12 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                     if (XrayController.deviceOnly && XrayController.running.value && !vpnOk) {
                                         XrayController.wantConnected = false
                                         XrayController.stop()
-                                        PhoneVpn.setStatus("Not connected: \"This device only\" needs Android's VPN permission. Tap Connect again and allow it.")
-                                    } else if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("This device is not on the VPN (permission not given). Sharing still works.")
+                                        PhoneVpn.setStatus("尚未连接：“仅本机”模式需要 Android 的 VPN 授权。请再次点击“连接”并允许请求。")
+                                    } else if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("此设备未使用 VPN（尚未授予权限），但热点共享仍可正常工作。")
                                     else if (XrayController.phoneVpn && XrayController.running.value) {
                                         val port = XrayController.startPhoneEngine(it)
                                         if (port == null) {
-                                            PhoneVpn.setStatus("This device is not on the VPN (the engine did not start)." + if (XrayController.deviceOnly) "" else " Sharing still works.")
+                                            PhoneVpn.setStatus("此设备未使用 VPN（代理引擎未能启动）。" + if (XrayController.deviceOnly) "" else " 热点共享仍可正常工作。")
                                             if (XrayController.deviceOnly) { XrayController.wantConnected = false; XrayController.stop() }
                                         }
                                         else {
@@ -88,7 +88,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                             if (bad.isNotEmpty()) {
                                                 XrayController.stopPhoneEngine()
                                                 XrayController.appendLog("Phone VPN not started: $bad. ${XrayController.logExcerpt("phone.log").ifEmpty { XrayController.logExcerpt("xray.log") }} ${kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayController.probeWs() }}")
-                                                PhoneVpn.setStatus("This device was NOT put on the VPN, so its internet keeps working: $bad. Check the server and the link.")
+                                                PhoneVpn.setStatus("此设备未接入 VPN，因此本机网络仍可正常使用：$bad。请检查服务器和节点链接。")
                                                 if (XrayController.deviceOnly) { XrayController.wantConnected = false; XrayController.stop() }
                                                 return
                                             }
@@ -124,13 +124,13 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 } }
                 afterConsent = mine
                 awaitingServer = selected
-                XrayController.showMessage("Waiting for Android's VPN permission...")
+                XrayController.showMessage("正在等待 Android 的 VPN 授权…")
                 var promptShown = true
                 try { vpnConsent.launch(ask) } catch (e: Throwable) {
                     promptShown = false
                     XrayController.appendLog("VPN permission prompt could not open: ${e.javaClass.simpleName}")
                     afterConsent = null; awaitingServer = -1
-                    PhoneVpn.setStatus("Android could not show the VPN permission prompt. Sharing works; this device is not on the VPN.")
+                    PhoneVpn.setStatus("Android 无法显示 VPN 授权窗口。热点共享仍可使用，但此设备不会经过 VPN。")
                     runConnect(server, false)
                 }
                 // If no answer comes (prompt never shown or lost), carry on without the phone VPN instead of hanging.
@@ -139,7 +139,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                     if (afterConsent === mine) {
                         afterConsent = null; awaitingServer = -1
                         XrayController.appendLog("VPN permission: no answer in 20 s, connecting without the phone VPN")
-                        PhoneVpn.setStatus("Android did not answer the VPN permission prompt. Sharing works; tap Connect again to retry the VPN for this device.")
+                        PhoneVpn.setStatus("Android 未响应 VPN 授权请求。热点共享仍可使用；请再次点击“连接”，重试为此设备启用 VPN。")
                         mine(false)
                     }
                 }
@@ -158,14 +158,14 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     var sharing by remember { mutableStateOf<Int?>(null) }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scanning = true
-        else SmartSnackbar.make("Camera permission is needed to scan a code.").show()
+        else SmartSnackbar.make("扫描二维码需要相机权限。").show()
     }
     pendingDelete?.let { index ->
         val target = servers.getOrNull(index)
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Delete server?") },
-            text = { Text(target?.name ?: "Invalid link") },
+            title = { Text("删除服务器？") },
+            text = { Text(target?.name ?: "无效的链接") },
             confirmButton = {
                 TextButton(onClick = {
                     links = links.filterIndexed { j, _ -> j != index }
@@ -175,10 +175,10 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                     XrayController.selected = selected
                     if (editing == index) editing = null
                     pendingDelete = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
             },
         )
     }
@@ -206,7 +206,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 .filter { XrayServer.parse(it) != null }
             if (found.isEmpty()) {
                 text = code
-                error = "No valid vless:// or vmess:// link found"
+                error = "未找到有效的 vless:// 或 vmess:// 节点链接"
             } else {
                 links = (links + found).distinct()
                 XrayController.saveLinks(links)
@@ -219,25 +219,25 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
     var showLog by remember { mutableStateOf(false) }
     if (showLog) AlertDialog(
         onDismissRequest = { showLog = false },
-        title = { Text("VPN log") },
+        title = { Text("VPN 日志") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(logText.ifBlank { "No errors" }, style = MaterialTheme.typography.bodySmall)
+                Text(logText.ifBlank { "没有错误" }, style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = { showLog = false }) { Text("Close") } },
+        confirmButton = { TextButton(onClick = { showLog = false }) { Text("关闭") } },
     )
     // No visible scrollbar; only engages when content genuinely cannot fit (small screens, many servers).
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (running) "Connected" else "Disconnected", style = MaterialTheme.typography.titleMedium)
-                        if (running) Text("TCP, DNS and UDP", style = MaterialTheme.typography.bodySmall)
+                        Text(if (running) "已连接" else "未连接", style = MaterialTheme.typography.titleMedium)
+                        if (running) Text("TCP、DNS 和 UDP", style = MaterialTheme.typography.bodySmall)
                         Text(when {
-                            XrayController.deviceOnly -> "This device only"
-                            XrayController.phoneVpn -> "This device and other devices"
-                            else -> "Other devices only"
+                            XrayController.deviceOnly -> "仅本机"
+                            XrayController.phoneVpn -> "本机和其他设备"
+                            else -> "仅其他设备"
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -262,13 +262,13 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                             }
                             logText = XrayController.crashLog() + XrayController.readLog()
                         }
-                    }) { Text(if (running) "Disconnect" else "Connect") }
+                    }) { Text(if (running) "断开连接" else "连接") }
                 }
         }
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Servers", style = MaterialTheme.typography.titleSmall)
-                if (links.isEmpty()) Text("No servers yet. Paste a link below.",
+                Text("服务器", style = MaterialTheme.typography.titleSmall)
+                if (links.isEmpty()) Text("还没有服务器，请在下方粘贴节点链接。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 links.forEachIndexed { i, link ->
                     val s = servers[i]
@@ -278,7 +278,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                     ) {
                         RadioButton(selected = i == selected, onClick = { selected = i; XrayController.selected = i })
                         Column(Modifier.weight(1f)) {
-                            Text(s?.name ?: "Invalid link", style = MaterialTheme.typography.bodyLarge,
+                            Text(s?.name ?: "无效的链接", style = MaterialTheme.typography.bodyLarge,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (s != null) Text("${s.protocol} ${s.network}/${s.security} ${s.host}:${s.port}",
                                 style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -288,14 +288,14 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         IconButton(onClick = { editing = i }, enabled = s != null) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_edit),
-                                contentDescription = "Edit this server",
+                                contentDescription = "编辑此服务器",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         }
                         IconButton(onClick = { pendingDelete = i }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_delete),
-                                contentDescription = "Delete this server",
+                                contentDescription = "删除此服务器",
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         }
@@ -314,22 +314,22 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         Icon(painterResource(R.drawable.ic_qr_code_2), contentDescription = null,
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Scan QR code")
+                        Text("扫描二维码")
                     }
                     // Only with a server: there is nothing to share before that.
                     if (servers.getOrNull(selected) != null) TextButton(onClick = { sharing = selected }) {
                         Icon(painterResource(R.drawable.ic_share), contentDescription = null,
                             modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Share this server")
+                        Text("分享此服务器")
                     }
                 }
-                Text("Add server", style = MaterialTheme.typography.bodySmall,
+                Text("添加服务器", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 OutlinedTextField(
                     value = text, onValueChange = { text = it; error = null },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Paste vless:// or vmess:// link", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    placeholder = { Text("粘贴 vless:// 或 vmess:// 链接", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     isError = error != null, supportingText = error?.let { { Text(it) } },
@@ -347,12 +347,12 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                     .defaultMinSize(minWidth = 1.dp, minHeight = 1.dp)
                                     .height(32.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
-                            ) { Text("Paste") }
+                            ) { Text("粘贴") }
                             Button(
                                 onClick = {
                                     val found = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
                                     val valid = found.filter { XrayServer.parse(it) != null }
-                                    if (valid.isEmpty()) error = "No valid vless:// or vmess:// link found" else {
+                                    if (valid.isEmpty()) error = "未找到有效的 vless:// 或 vmess:// 节点链接" else {
                                         links = (links + valid).distinct()
                                         XrayController.saveLinks(links)
                                         text = ""
@@ -362,7 +362,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                     .defaultMinSize(minWidth = 1.dp, minHeight = 1.dp)
                                     .height(32.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
-                            ) { Text("Add") }
+                            ) { Text("添加") }
                             Spacer(Modifier.width(4.dp))
                         }
                     },
@@ -372,23 +372,23 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         if (proxyMode) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Proxy address for other devices", style = MaterialTheme.typography.titleSmall)
-                    if (addresses.isEmpty()) Text("No hotspot address found. Turn on the hotspot in Android settings, then tap Refresh.",
+                    Text("供其他设备使用的代理地址", style = MaterialTheme.typography.titleSmall)
+                    if (addresses.isEmpty()) Text("未找到热点地址。请在 Android 设置中开启热点，然后点击“刷新”。",
                         style = MaterialTheme.typography.bodySmall)
                     addresses.forEach { ip ->
-                        listOf("HTTP (Wi-Fi proxy)" to XrayController.HTTP_PORT, "SOCKS5" to XrayController.SOCKS_PORT).forEach { (name, port) ->
+                        listOf("HTTP（Wi‑Fi 代理）" to XrayController.HTTP_PORT, "SOCKS5" to XrayController.SOCKS_PORT).forEach { (name, port) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("$name  $ip:$port", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 TextButton(onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify proxy", "$ip:$port"))
-                                }) { Text("Copy") }
+                                    cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify 代理", "$ip:$port"))
+                                }) { Text("复制") }
                             }
                         }
                     }
-                    Text("On the other device: Wi-Fi > this hotspot > Proxy > Manual > enter the HTTP address and port.",
+                    Text("在其他设备上依次进入：Wi‑Fi > 当前热点 > 代理 > 手动，然后填写 HTTP 地址和端口。",
                         style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { addresses = XrayController.hotspotAddresses() }) { Text("Refresh") }
+                    TextButton(onClick = { addresses = XrayController.hotspotAddresses() }) { Text("刷新") }
                 }
             }
         }
@@ -396,12 +396,12 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("VPN log", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text("VPN 日志", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     if (logLines.isNotEmpty()) TextButton(onClick = { showLog = true }) {
-                        Text("Show all ${logLines.size}")
+                        Text("显示全部 ${logLines.size} 条")
                     }
                 }
-                if (logLines.isEmpty()) Text("No errors", style = MaterialTheme.typography.bodySmall,
+                if (logLines.isEmpty()) Text("没有错误", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 else logLines.takeLast(7).forEach {
                     Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -409,9 +409,9 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 if (logLines.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify log", logText))
-                    }) { Text("Copy") }
-                    TextButton(onClick = { XrayController.clearLog(); logText = "" }) { Text("Clear") }
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Routify 日志", logText))
+                    }) { Text("复制") }
+                    TextButton(onClick = { XrayController.clearLog(); logText = "" }) { Text("清空") }
                 }
             }
         }

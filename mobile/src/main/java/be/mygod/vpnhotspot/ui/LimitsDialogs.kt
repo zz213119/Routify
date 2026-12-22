@@ -120,8 +120,8 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
         }
     }
     fun shortAction(a: OverAction) = when (a) {
-        OverAction.BLOCK -> "Block"
-        OverAction.THROTTLE -> "Slow to"
+        OverAction.BLOCK -> "阻止设备"
+        OverAction.THROTTLE -> "降速至"
     }
     // BasicAlertDialog with an even outer padding, so the space above the title matches the space below the buttons.
     BasicAlertDialog(onDismissRequest = onDismiss) {
@@ -137,39 +137,39 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    "Limits",
+                    "限速与流量限额",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.headlineSmall,
                 )
                 Text(
-                    "Speeds in kB/s, quota in MB. Leave a field empty to use the default from Settings. 0 means no limit.",
+                    "速度单位为 kB/s，流量限额单位为 MB。留空表示使用设置中的默认值，0 表示不限速/不限量。",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField("Down", down, { down = it }, "default", Modifier.weight(1f), centered = true)
-                    NumberField("Up", up, { up = it }, "default", Modifier.weight(1f), centered = true)
+                    NumberField("下载", down, { down = it }, "默认", Modifier.weight(1f), centered = true)
+                    NumberField("上传", up, { up = it }, "默认", Modifier.weight(1f), centered = true)
                 }
-                NumberField("Quota", quota, { quota = it }, "default", Modifier.fillMaxWidth(), centered = true)
+                NumberField("流量限额", quota, { quota = it }, "默认", Modifier.fillMaxWidth(), centered = true)
                 Text(
-                    "Reset",
+                    "重置周期",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold,
                 )
                 SegmentedChoices(
                     listOf(
-                        ResetRule.HOURLY to "Hour",
-                        ResetRule.DAILY to "Day",
-                        ResetRule.WEEKLY to "Week",
-                        ResetRule.MONTHLY to "Month",
+                        ResetRule.HOURLY to "每小时",
+                        ResetRule.DAILY to "每天",
+                        ResetRule.WEEKLY to "每周",
+                        ResetRule.MONTHLY to "每月",
                     ),
                     rule,
                     smallLabels = true,
                 ) { rule = it }
                 Text(
-                    "When used up",
+                    "达到限额后",
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                     fontWeight = FontWeight.Bold,
@@ -179,12 +179,12 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                     action,
                 ) { action = it }
                 if (action == OverAction.THROTTLE) {
-                    NumberField("Slow down to (kB/s)", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
+                    NumberField("降速至（kB/s）", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
                         centered = true)
                 }
                 Text(
-                    used?.let { "Used in this period: ${Formatter.formatFileSize(context, it)}" }
-                        ?: "Usage counting starts once a quota is set.",
+                    used?.let { "本周期已使用：${Formatter.formatFileSize(context, it)}" }
+                        ?: "设置流量限额后才会开始统计用量。",
                 )
                 androidx.compose.material3.OutlinedButton(
                     onClick = {
@@ -194,11 +194,11 @@ fun ClientLimitsDialog(mac: String, deviceName: String, onDismiss: () -> Unit) {
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Reset usage") }
+                ) { Text("重置用量") }
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                DialogDismissButton(onClick = onDismiss) { Text("Cancel") }
+                DialogDismissButton(onClick = onDismiss) { Text("取消") }
                 DialogConfirmButton(onClick = {
                     LimitsStore.setOverride(mac, LimitOverride(
                         down = down.toLongOrNull(),
@@ -229,12 +229,12 @@ private fun stringResourceOk() = androidx.compose.ui.res.stringResource(android.
 fun DefaultLimitsRow() {
     var editing by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(LimitsStore.defaults()) }
-    fun speed(v: Long) = if (v > 0) "$v kB/s" else "no limit"
-    fun summary(d: Defaults) = "Download: ${speed(d.down)}, upload: ${speed(d.up)}, quota: " +
-        (if (d.quota > 0) "${d.quota} MB, ${d.rule.label.lowercase()}" else "no limit")
+    fun speed(v: Long) = if (v > 0) "$v kB/s" else "不限"
+    fun summary(d: Defaults) = "下载：${speed(d.down)}，上传：${speed(d.up)}，流量限额：" +
+        (if (d.quota > 0) "${d.quota} MB，${d.rule.label}" else "不限")
     PreferenceRow(
         icon = R.drawable.ic_auto_timer,
-        title = "Default limits for all devices",
+        title = "所有设备的默认限额",
         summary = summary(saved),
         onClick = { editing = true },
     )
@@ -246,8 +246,8 @@ fun DefaultLimitsRow() {
         var action by remember { mutableStateOf(saved.action) }
         var throttle by remember { mutableStateOf(saved.throttle.toString()) }
         fun shortAction(a: OverAction) = when (a) {
-            OverAction.BLOCK -> "Block"
-            OverAction.THROTTLE -> "Slow to"
+            OverAction.BLOCK -> "阻止设备"
+            OverAction.THROTTLE -> "降速至"
         }
         // Same even-padding dialog style as the per-device limits dialog.
         BasicAlertDialog(onDismissRequest = { editing = false }) {
@@ -263,39 +263,39 @@ fun DefaultLimitsRow() {
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text(
-                        "Default limits",
+                        "默认限额",
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.headlineSmall,
                     )
                     Text(
-                        "Applies to all devices. Speeds in kB/s, quota in MB. 0 means no limit.",
+                        "适用于所有设备。速度单位为 kB/s，流量限额单位为 MB。0 表示不限速/不限量。",
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NumberField("Down", down, { down = it }, "0", Modifier.weight(1f), centered = true)
-                        NumberField("Up", up, { up = it }, "0", Modifier.weight(1f), centered = true)
-                        NumberField("Quota", quota, { quota = it }, "0", Modifier.weight(1f), centered = true)
+                        NumberField("下载", down, { down = it }, "0", Modifier.weight(1f), centered = true)
+                        NumberField("上传", up, { up = it }, "0", Modifier.weight(1f), centered = true)
+                        NumberField("流量限额", quota, { quota = it }, "0", Modifier.weight(1f), centered = true)
                     }
                     Text(
-                        "Reset",
+                        "重置周期",
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Bold,
                     )
                     SegmentedChoices(
                         listOf(
-                            ResetRule.HOURLY to "Hour",
-                            ResetRule.DAILY to "Day",
-                            ResetRule.WEEKLY to "Week",
-                            ResetRule.MONTHLY to "Month",
+                            ResetRule.HOURLY to "每小时",
+                            ResetRule.DAILY to "每天",
+                            ResetRule.WEEKLY to "每周",
+                            ResetRule.MONTHLY to "每月",
                         ),
                         rule,
                         smallLabels = true,
                     ) { rule = it }
                     Text(
-                        "When used up",
+                        "达到限额后",
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Bold,
@@ -305,14 +305,14 @@ fun DefaultLimitsRow() {
                         action,
                     ) { action = it }
                     if (action == OverAction.THROTTLE) {
-                        NumberField("Slow down to (kB/s)", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
+                        NumberField("降速至（kB/s）", throttle, { throttle = it }, "32", Modifier.fillMaxWidth(),
                             centered = true)
                     }
-                    Text("Usage counting starts once a quota is set.")
+                    Text("设置流量限额后才会开始统计用量。")
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    DialogDismissButton(onClick = { editing = false }) { Text("Cancel") }
+                    DialogDismissButton(onClick = { editing = false }) { Text("取消") }
                     DialogConfirmButton(onClick = {
                         val d = Defaults(
                             down = down.toLongOrNull() ?: 0,

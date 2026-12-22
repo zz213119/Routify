@@ -405,33 +405,33 @@ fun UpdateRow() {
 
     PreferenceRow(
         icon = R.drawable.ic_system_update,
-        title = "Check for updates",
-        summary = "Look for a newer version and install it",
+        title = "检查更新",
+        summary = "检查是否有新版本并安装",
         onClick = { UpdateController.show(context) },
     )
     if (open) {
         AlertDialog(
             // Closing the dialog never cancels a download. Use the Cancel button for that.
             onDismissRequest = { UpdateController.open.value = false },
-            title = { Text(if (s is UpdateState.Ready && !AppUpdater.canInstall(context)) "Allow installation" else "Check updates") },
+            title = { Text(if (s is UpdateState.Ready && !AppUpdater.canInstall(context)) "允许安装" else "检查更新") },
             text = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     when (val st = s) {
                         UpdateState.Checking -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CircularProgressIndicator(Modifier.padding(2.dp))
-                            Text("Checking for updates...")
+                            Text("正在检查更新…")
                         }
-                        is UpdateState.UpToDate -> Text("You are on the latest version")
-                        is UpdateState.Available -> Text("A new version is available")
+                        is UpdateState.UpToDate -> Text("当前已是最新版本")
+                        is UpdateState.Available -> Text("发现新版本")
                         is UpdateState.Downloading -> {
                             val f = if (st.total > 0) (st.done.toFloat() / st.total).coerceIn(0f, 1f) else 0f
                             LinearProgressIndicator(progress = { f }, modifier = Modifier.fillMaxWidth())
-                            Text(if (st.total > 0) "Downloading update... ${(f * 100).toInt()}%" else "Downloading update...")
+                            Text(if (st.total > 0) "正在下载更新… ${(f * 100).toInt()}%" else "正在下载更新…")
                         }
                         is UpdateState.Ready -> if (AppUpdater.canInstall(context)) {
-                            Text("Ready to install")
+                            Text("已准备好安装")
                         } else {
-                            Text("To install the update, allow Routify to install other apps. Open Settings?")
+                            Text("要安装更新，请允许 Routify 安装其他应用。现在打开设置吗？")
                         }
                         is UpdateState.Failed -> Text(st.message)
                     }
