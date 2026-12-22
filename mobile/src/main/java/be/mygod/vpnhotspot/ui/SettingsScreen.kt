@@ -276,7 +276,7 @@ row(R.string.settings_service_auto_start) {
                 if (askWrite) AlertDialog(
                     onDismissRequest = { askWrite = false },
                     title = { androidx.compose.material3.Text("还需要一项权限") },
-                    text = { androidx.compose.material3.Text("To switch the Wi-Fi hotspot, USB and Bluetooth sharing back on by itself, Android needs you to allow \"Modify system settings\" for Routify. Tap the button, then turn on the switch.") },
+                    text = { androidx.compose.material3.Text("为了让 Routify 自动重新开启 Wi‑Fi 热点、USB 和蓝牙共享，Android 需要你授予 Routify“修改系统设置”权限。点击按钮，然后打开对应开关。") },
                     confirmButton = { androidx.compose.material3.TextButton(onClick = {
                         askWrite = false
                         try {
