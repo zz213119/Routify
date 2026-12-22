@@ -60,7 +60,7 @@ jobs:
       - name: The speed a limited device really gets, measured
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 31
           arch: x86_64
           target: google_apis
           profile: pixel_5

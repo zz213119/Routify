@@ -174,6 +174,7 @@ def main():
     global DEV
     DEV = device()
     log(f"the emulator sends by {DEV}")
+    log(shell("ip route get 10.0.2.2; ip -4 -o addr; ip rule").strip())
     # The scripts are the app's own output; only the interface name is the emulator's rather than a phone's.
     for name in ("down", "up"):
         script = open(f"out/shaper/{name}.sh").read().replace("'eth0'", f"'{DEV}'")
