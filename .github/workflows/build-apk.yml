@@ -1,0 +1,130 @@
+name: Build installable APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build optimized release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Install Android Rust targets
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Build Xray-core for the three shipped ABIs
+        run: |
+          set -e
+          TAG=v26.11.9
+          git clone --depth 1 --branch "$TAG" https://github.com/XTLS/Xray-core /tmp/xray
+          cd /tmp/xray
+          for spec in arm64-v8a:arm64: armeabi-v7a:arm:7 x86_64:amd64:; do
+            abi=${spec%%:*}
+            rest=${spec#*:}
+            arch=${rest%%:*}
+            arm=${rest#*:}
+            mkdir -p "$GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi"
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" GOARM="$arm" go build -trimpath -ldflags "-s -w -buildid=" -o "/tmp/xray-$abi" ./main
+            cp "/tmp/xray-$abi" "$GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/libxray.so"
+          done
+          cd "$GITHUB_WORKSPACE"
+          sed -i 's|^    packaging.resources.excludes += listOf(|    packaging.jniLibs.useLegacyPackaging = true\n    packaging.resources.excludes += listOf(|' mobile/build.gradle.kts
+          grep -n "useLegacyPackaging" mobile/build.gradle.kts
+
+      - name: Build hev-socks5-tunnel for the three shipped ABIs
+        run: |
+          set -e
+          mkdir -p /tmp/hevb
+          git clone --recursive https://github.com/heiher/hev-socks5-tunnel /tmp/hevb/jni
+          cd /tmp/hevb/jni
+          git checkout -q d8a32b2
+          git submodule update --init --recursive
+          cd /tmp/hevb
+          "$ANDROID_NDK_HOME/ndk-build" NDK_PROJECT_PATH=/tmp/hevb APP_BUILD_SCRIPT=/tmp/hevb/jni/Android.mk NDK_APPLICATION_MK=/tmp/hevb/jni/Application.mk -j4
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            mkdir -p "$GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi"
+            cp "/tmp/hevb/libs/$abi/libhev-socks5-tunnel.so" "$GITHUB_WORKSPACE/mobile/src/main/jniLibs/$abi/"
+          done
+
+      - name: Build optimized release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Collect and verify APK contents
+        run: |
+          set -e
+          mkdir -p out
+          test "$(find mobile/build/outputs/apk/release -maxdepth 1 -name '*.apk' | wc -l)" = "1"
+          cp mobile/build/outputs/apk/release/*.apk out/Routify.apk
+          APK=out/Routify.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify "$APK"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            for lib in libxray.so libhev-socks5-tunnel.so libvpnhotspotd.so; do
+              unzip -Z1 "$APK" | grep -qx "lib/$abi/$lib"
+            done
+          done
+          echo "Release APK size: $(du -h "$APK" | cut -f1)"
+          ls -lh out/Routify.apk
+
+      - name: Install and launch release APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: default
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072 -skin 1080x1920
+          disable-animations: true
+          script: |
+            set -e
+            adb install -r out/Routify.apk
+            adb shell monkey -p app.routify -c android.intent.category.LAUNCHER 1
+            sleep 15
+            adb shell pidof app.routify
+            adb logcat -d > out/release-logcat.txt
+            ! grep -q 'FATAL EXCEPTION' out/release-logcat.txt
+
+      - name: Upload optimized release APK
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: routify-release-apk
+          path: out/Routify.apk
+          if-no-files-found: error
+          retention-days: 14
