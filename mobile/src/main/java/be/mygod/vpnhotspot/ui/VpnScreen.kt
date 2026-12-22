@@ -75,7 +75,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                     if (XrayController.deviceOnly && XrayController.running.value && !vpnOk) {
                                         XrayController.wantConnected = false
                                         XrayController.stop()
-                                        PhoneVpn.setStatus("Not connected: \"This device only\" needs Android's VPN permission. Tap Connect again and allow it.")
+                                        PhoneVpn.setStatus("尚未连接：“仅本机”模式需要 Android 的 VPN 授权。请再次点击“连接”并允许请求。")
                                     } else if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("此设备未使用 VPN（尚未授予权限），但热点共享仍可正常工作。")
                                     else if (XrayController.phoneVpn && XrayController.running.value) {
                                         val port = XrayController.startPhoneEngine(it)
