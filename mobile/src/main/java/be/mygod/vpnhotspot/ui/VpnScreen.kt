@@ -76,11 +76,11 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                         XrayController.wantConnected = false
                                         XrayController.stop()
                                         PhoneVpn.setStatus("Not connected: \"This device only\" needs Android's VPN permission. Tap Connect again and allow it.")
-                                    } else if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("This device is not on the VPN (permission not given). Sharing still works.")
+                                    } else if (XrayController.phoneVpn && !vpnOk) PhoneVpn.setStatus("此设备未使用 VPN（尚未授予权限），但热点共享仍可正常工作。")
                                     else if (XrayController.phoneVpn && XrayController.running.value) {
                                         val port = XrayController.startPhoneEngine(it)
                                         if (port == null) {
-                                            PhoneVpn.setStatus("This device is not on the VPN (the engine did not start)." + if (XrayController.deviceOnly) "" else " Sharing still works.")
+                                            PhoneVpn.setStatus("此设备未使用 VPN（代理引擎未能启动）。" + if (XrayController.deviceOnly) "" else " 热点共享仍可正常工作。")
                                             if (XrayController.deviceOnly) { XrayController.wantConnected = false; XrayController.stop() }
                                         }
                                         else {
@@ -88,7 +88,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                             if (bad.isNotEmpty()) {
                                                 XrayController.stopPhoneEngine()
                                                 XrayController.appendLog("Phone VPN not started: $bad. ${XrayController.logExcerpt("phone.log").ifEmpty { XrayController.logExcerpt("xray.log") }} ${kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { XrayController.probeWs() }}")
-                                                PhoneVpn.setStatus("This device was NOT put on the VPN, so its internet keeps working: $bad. Check the server and the link.")
+                                                PhoneVpn.setStatus("此设备未接入 VPN，因此本机网络仍可正常使用：$bad。请检查服务器和节点链接。")
                                                 if (XrayController.deviceOnly) { XrayController.wantConnected = false; XrayController.stop() }
                                                 return
                                             }
@@ -124,13 +124,13 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 } }
                 afterConsent = mine
                 awaitingServer = selected
-                XrayController.showMessage("Waiting for Android's VPN permission...")
+                XrayController.showMessage("正在等待 Android 的 VPN 授权…")
                 var promptShown = true
                 try { vpnConsent.launch(ask) } catch (e: Throwable) {
                     promptShown = false
                     XrayController.appendLog("VPN permission prompt could not open: ${e.javaClass.simpleName}")
                     afterConsent = null; awaitingServer = -1
-                    PhoneVpn.setStatus("Android could not show the VPN permission prompt. Sharing works; this device is not on the VPN.")
+                    PhoneVpn.setStatus("Android 无法显示 VPN 授权窗口。热点共享仍可使用，但此设备不会经过 VPN。")
                     runConnect(server, false)
                 }
                 // If no answer comes (prompt never shown or lost), carry on without the phone VPN instead of hanging.
@@ -139,7 +139,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                     if (afterConsent === mine) {
                         afterConsent = null; awaitingServer = -1
                         XrayController.appendLog("VPN permission: no answer in 20 s, connecting without the phone VPN")
-                        PhoneVpn.setStatus("Android did not answer the VPN permission prompt. Sharing works; tap Connect again to retry the VPN for this device.")
+                        PhoneVpn.setStatus("Android 未响应 VPN 授权请求。热点共享仍可使用；请再次点击“连接”，重试为此设备启用 VPN。")
                         mine(false)
                     }
                 }
@@ -206,7 +206,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                 .filter { XrayServer.parse(it) != null }
             if (found.isEmpty()) {
                 text = code
-                error = "No valid vless:// or vmess:// link found"
+                error = "未找到有效的 vless:// 或 vmess:// 节点链接"
             } else {
                 links = (links + found).distinct()
                 XrayController.saveLinks(links)
@@ -235,9 +235,9 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                         Text(if (running) "已连接" else "未连接", style = MaterialTheme.typography.titleMedium)
                         if (running) Text("TCP、DNS 和 UDP", style = MaterialTheme.typography.bodySmall)
                         Text(when {
-                            XrayController.deviceOnly -> "This device only"
-                            XrayController.phoneVpn -> "This device and other devices"
-                            else -> "Other devices only"
+                            XrayController.deviceOnly -> "仅本机"
+                            XrayController.phoneVpn -> "本机和其他设备"
+                            else -> "仅其他设备"
                         }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -352,7 +352,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                                 onClick = {
                                     val found = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
                                     val valid = found.filter { XrayServer.parse(it) != null }
-                                    if (valid.isEmpty()) error = "No valid vless:// or vmess:// link found" else {
+                                    if (valid.isEmpty()) error = "未找到有效的 vless:// 或 vmess:// 节点链接" else {
                                         links = (links + valid).distinct()
                                         XrayController.saveLinks(links)
                                         text = ""
@@ -376,7 +376,7 @@ fun VpnScreen(hotspotIfaces: Collection<String>) {
                     if (addresses.isEmpty()) Text("未找到热点地址。请在 Android 设置中开启热点，然后点击“刷新”。",
                         style = MaterialTheme.typography.bodySmall)
                     addresses.forEach { ip ->
-                        listOf("HTTP (Wi-Fi proxy)" to XrayController.HTTP_PORT, "SOCKS5" to XrayController.SOCKS_PORT).forEach { (name, port) ->
+                        listOf("HTTP（Wi‑Fi 代理）" to XrayController.HTTP_PORT, "SOCKS5" to XrayController.SOCKS_PORT).forEach { (name, port) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("$name  $ip:$port", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                                 TextButton(onClick = {
