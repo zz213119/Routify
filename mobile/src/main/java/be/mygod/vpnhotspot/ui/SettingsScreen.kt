@@ -384,7 +384,7 @@ private fun shareApp(context: Context) {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT,
-                "Routify: turn one phone into a router and share its internet with every device. " + DOWNLOAD_PAGE)
+                "Routify：将手机变成路由器，与其他设备共享手机网络。" + DOWNLOAD_PAGE)
         }
         context.startActivity(Intent.createChooser(send, "分享应用"))
     } catch (_: Exception) { }
@@ -400,14 +400,14 @@ private fun PrivacyPolicyDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (line in listOf(
-                    "Routify collects nothing about you. There is no account, no analytics and no advertising.",
-                    "Your saved servers, the per-device limits and your settings stay on this phone, in Routify's " +
-                        "own storage, and are deleted when you uninstall it.",
-                    "The traffic of the devices you share with goes through the VPN server or the proxy you chose, " +
-                        "and nowhere else.",
-                    "The network is used for the VPN connection, for a tunnel check through the tunnel itself, and " +
-                        "for checking GitHub for a newer version.",
-                    "Nothing is sent to the developer.",
+                    "Routify 不会收集你的个人信息。应用无需账号，不包含数据分析或广告。",
+                    "你保存的服务器、每台设备的限速和应用设置都保存在本机 Routify 的专属存储空间中，" +
+                        "卸载应用时，这些数据也会被删除。",
+                    "你共享网络的设备，其流量只会经过你选择的 VPN 服务器或代理，" +
+                        "不会被转发到其他地方。",
+                    "网络连接仅用于建立 VPN、通过隧道本身检测连接状态，以及" +
+                        "检查 GitHub 上是否有新版本。",
+                    "不会向开发者发送任何信息。",
                 )) Text(line, style = MaterialTheme.typography.bodyMedium)
             }
         },
@@ -494,7 +494,7 @@ private fun SettingsPreview() {
 private fun ThemeRow() {
     val mode = be.mygod.vpnhotspot.ui.theme.rememberThemeMode()
     var selecting by rememberSaveable { mutableStateOf(false) }
-    val names = listOf("Auto (follow system)", "Light", "Dark")
+    val names = listOf("自动（跟随系统）", "浅色", "深色")
     PreferenceRow(
         icon = R.drawable.ic_theme,
         title = "主题",
@@ -507,9 +507,9 @@ private fun ThemeRow() {
         selectedIndex = mode.coerceIn(0, 2),
         entryLabel = names::get,
         entrySummary = { when (it) {
-            0 -> AnnotatedString("Follows the phone's light or dark setting.")
-            1 -> AnnotatedString("Always light, whatever the phone is set to.")
-            else -> AnnotatedString("Always dark, whatever the phone is set to.")
+            0 -> AnnotatedString("跟随手机的浅色或深色模式设置。")
+            1 -> AnnotatedString("始终使用浅色模式，不受手机设置影响。")
+            else -> AnnotatedString("始终使用深色模式，不受手机设置影响。")
         } },
         onDismissRequest = { selecting = false },
         onSelect = { be.mygod.vpnhotspot.ui.theme.setThemeMode(it) },
