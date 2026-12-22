@@ -97,7 +97,7 @@ fun ShareServerScreen(server: XrayServer, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "返回")
                     }
                     Text(
                         text = server.name.ifBlank { server.host },
@@ -120,9 +120,9 @@ fun ShareServerScreen(server: XrayServer, onBack: () -> Unit) {
                         ) {
                             if (bitmap != null) Image(
                                 bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "QR code for this server",
+                                contentDescription = "此服务器的二维码",
                                 modifier = Modifier.padding(16.dp).size(260.dp).clip(RoundedCornerShape(12.dp)),
-                            ) else Text("Could not draw the code for this server.", Modifier.padding(24.dp))
+                            ) else Text("无法生成此服务器的二维码。", Modifier.padding(24.dp))
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(
@@ -151,18 +151,18 @@ fun ShareServerScreen(server: XrayServer, onBack: () -> Unit) {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_TEXT, link)
                                 }
-                                context.startActivity(Intent.createChooser(send, "Share server"))
+                                context.startActivity(Intent.createChooser(send, "分享服务器"))
                             } catch (_: Exception) { }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Share server") }
+                    ) { Text("分享服务器") }
                     OutlinedButton(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Routify server", link))
+                            cm.setPrimaryClip(ClipData.newPlainText("Routify 服务器", link))
                         },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Copy link") }
+                    ) { Text("复制链接") }
                 }
             }
         }
@@ -225,7 +225,7 @@ fun ScanServerScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
             ) {
                 Icon(
                     painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = "Back",
+                    contentDescription = "返回",
                     tint = androidx.compose.ui.graphics.Color.White,
                 )
             }
@@ -238,7 +238,7 @@ fun ScanServerScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                     Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Scan a server code", style = MaterialTheme.typography.titleMedium)
+                    Text("扫描服务器二维码", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         message,
